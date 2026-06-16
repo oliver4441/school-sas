@@ -1,7 +1,7 @@
 import { SignJWT, jwtVerify } from 'jose';
 import bcrypt from 'bcryptjs';
 import { cookies } from 'next/headers';
-import type { PrismaClient } from '@prisma/client';
+import { prisma } from './db';
 
 const JWT_SECRET = new TextEncoder().encode(
   process.env.JWT_SECRET || 'school-sas-dev-secret-change-in-production'
@@ -15,15 +15,7 @@ export type AuthUser = {
   schoolId: string;
 };
 
-// Lazy-load Prisma to avoid build-time DB connection
-let prismaInstance: PrismaClient | null = null;
-export async function getPrisma(): Promise<PrismaClient> {
-  if (!prismaInstance) {
-    const { PrismaClient } = await import('@prisma/client');
-    prismaInstance = new PrismaClient();
-  }
-  return prismaInstance;
-}
+
 
 export async function hashPassword(password: string): Promise<string> {
   return bcrypt.hash(password, 12);

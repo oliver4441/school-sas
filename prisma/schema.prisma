@@ -4,13 +4,14 @@ generator client {
 
 datasource db {
   provider = "postgresql"
+  url      = env("DATABASE_URL")
 }
 
 // ── Multi-tenant: each school is a tenant ──
 model School {
   id            String   @id @default(cuid())
   name          String
-  slug          String   @unique // subdomain: schoolname.schoolsas.co.ke
+  slug          String   @unique
   logo          String?
   phone         String?
   email         String?
@@ -23,7 +24,6 @@ model School {
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
-  // Relations
   admin         Admin?
   teachers      Teacher[]
   students      Student[]
@@ -89,7 +89,7 @@ model Teacher {
   phone     String
   password  String
   tscNumber String?
-  subjects  String[] // subject IDs they teach
+  subjects  String[]
   role      TeacherRole @default(TEACHER)
   status    UserStatus @default(ACTIVE)
   createdAt DateTime @default(now())
@@ -133,7 +133,6 @@ model Student {
 
   examResults   ExamResult[]
   payments      Payment[]
-  feeStructures FeeStructure[]
 
   @@unique([schoolId, admissionNo])
   @@index([schoolId])
@@ -163,8 +162,8 @@ model Class {
   id        String   @id @default(cuid())
   schoolId  String
   school    School   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
-  name      String   // e.g. "Form 1", "Grade 3"
-  stream    String?  // e.g. "A", "B", "North"
+  name      String
+  stream    String?
   teacherId String?
   teacher   Teacher? @relation("ClassTeacher", fields: [teacherId], references: [id])
   capacity  Int      @default(40)
@@ -223,8 +222,8 @@ model Exam {
   school      School   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
   classId     String
   class       Class    @relation(fields: [classId], references: [id], onDelete: Cascade)
-  name        String   // e.g. "Term 1 Mid-Exam 2026"
-  term        String   // e.g. "Term 1"
+  name        String
+  term        String
   year        Int
   startDate   DateTime
   endDate     DateTime
@@ -277,7 +276,7 @@ model FeeStructure {
   term        String
   year        Int
   totalAmount Float
-  breakdown   Json?    // [{item: "Tuition", amount: 15000}, ...]
+  breakdown   Json?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
@@ -297,7 +296,7 @@ model Payment {
   feeStructure    FeeStructure? @relation(fields: [feeStructureId], references: [id])
   amount          Float
   method          PaymentMethod @default(MPESA)
-  reference       String?  // M-Pesa receipt number
+  reference       String?
   phone           String?
   status          PaymentStatus @default(PENDING)
   description     String?
@@ -333,7 +332,7 @@ model Notice {
   body      String
   audience  Audience @default(ALL)
   priority  Priority @default(NORMAL)
-  sentVia   String[] // ["SMS", "EMAIL", "WHATSAPP", "PORTAL"]
+  sentVia   String[]
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
