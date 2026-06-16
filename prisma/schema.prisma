@@ -1,0 +1,381 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ── Multi-tenant: each school is a tenant ──
+model School {
+  id            String   @id @default(cuid())
+  name          String
+  slug          String   @unique // subdomain: schoolname.schoolsas.co.ke
+  logo          String?
+  phone         String?
+  email         String?
+  address       String?
+  county        String?
+  type          SchoolType @default(PRIMARY)
+  status        SchoolStatus @default(ACTIVE)
+  plan          Plan @default(FREE)
+  planExpiresAt DateTime?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  // Relations
+  admin         Admin?
+  teachers      Teacher[]
+  students      Student[]
+  classes       Class[]
+  subjects      Subject[]
+  exams         Exam[]
+  feeStructures FeeStructure[]
+  payments      Payment[]
+  notices       Notice[]
+  events        Event[]
+
+  @@index([slug])
+  @@index([status])
+}
+
+enum SchoolType {
+  PRIMARY
+  SECONDARY
+  MIXED
+  TVET
+  UNIVERSITY
+}
+
+enum SchoolStatus {
+  ACTIVE
+  SUSPENDED
+  EXPIRED
+}
+
+enum Plan {
+  FREE
+  BASIC
+  PRO
+  ENTERPRISE
+}
+
+// ── Users ──
+model Admin {
+  id        String   @id @default(cuid())
+  schoolId  String   @unique
+  school    School   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  name      String
+  email     String   @unique
+  password  String
+  phone     String?
+  role      AdminRole @default(ADMIN)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+enum AdminRole {
+  SUPER_ADMIN
+  ADMIN
+  FINANCE
+}
+
+model Teacher {
+  id        String   @id @default(cuid())
+  schoolId  String
+  school    School   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  name      String
+  email     String?
+  phone     String
+  password  String
+  tscNumber String?
+  subjects  String[] // subject IDs they teach
+  role      TeacherRole @default(TEACHER)
+  status    UserStatus @default(ACTIVE)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  classes   Class[]  @relation("ClassTeacher")
+  examResults ExamResult[]
+
+  @@index([schoolId])
+  @@index([email])
+}
+
+enum TeacherRole {
+  TEACHER
+  HOD
+  DEPUTY
+  PRINCIPAL
+}
+
+model Student {
+  id            String   @id @default(cuid())
+  schoolId      String
+  school        School   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  admissionNo   String
+  name          String
+  email         String?
+  phone         String?
+  password      String
+  gender        Gender
+  dob           DateTime?
+  address       String?
+  guardianName  String?
+  guardianPhone String?
+  guardianEmail String?
+  classId       String?
+  class         Class?   @relation(fields: [classId], references: [id])
+  stream        String?
+  status        StudentStatus @default(ACTIVE)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  examResults   ExamResult[]
+  payments      Payment[]
+  feeStructures FeeStructure[]
+
+  @@unique([schoolId, admissionNo])
+  @@index([schoolId])
+  @@index([classId])
+}
+
+enum Gender {
+  MALE
+  FEMALE
+}
+
+enum StudentStatus {
+  ACTIVE
+  TRANSFERRED
+  GRADUATED
+  SUSPENDED
+}
+
+enum UserStatus {
+  ACTIVE
+  INACTIVE
+  SUSPENDED
+}
+
+// ── Academics ──
+model Class {
+  id        String   @id @default(cuid())
+  schoolId  String
+  school    School   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  name      String   // e.g. "Form 1", "Grade 3"
+  stream    String?  // e.g. "A", "B", "North"
+  teacherId String?
+  teacher   Teacher? @relation("ClassTeacher", fields: [teacherId], references: [id])
+  capacity  Int      @default(40)
+  status    ClassStatus @default(ACTIVE)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  students  Student[]
+  subjects  ClassSubject[]
+  exams     Exam[]
+
+  @@index([schoolId])
+}
+
+enum ClassStatus {
+  ACTIVE
+  CLOSED
+}
+
+model Subject {
+  id        String   @id @default(cuid())
+  schoolId  String
+  school    School   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  name      String
+  code      String?
+  type      SubjectType @default(COMPULSORY)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  classes   ClassSubject[]
+  examResults ExamResult[]
+
+  @@index([schoolId])
+}
+
+enum SubjectType {
+  COMPULSORY
+  OPTIONAL
+  TECHNICAL
+}
+
+model ClassSubject {
+  id        String  @id @default(cuid())
+  classId   String
+  class     Class   @relation(fields: [classId], references: [id], onDelete: Cascade)
+  subjectId String
+  subject   Subject @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+
+  @@unique([classId, subjectId])
+}
+
+// ── Exams & Results ──
+model Exam {
+  id          String   @id @default(cuid())
+  schoolId    String
+  school      School   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  classId     String
+  class       Class    @relation(fields: [classId], references: [id], onDelete: Cascade)
+  name        String   // e.g. "Term 1 Mid-Exam 2026"
+  term        String   // e.g. "Term 1"
+  year        Int
+  startDate   DateTime
+  endDate     DateTime
+  status      ExamStatus @default(UPCOMING)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  results     ExamResult[]
+
+  @@index([schoolId])
+  @@index([classId])
+}
+
+enum ExamStatus {
+  UPCOMING
+  ONGOING
+  COMPLETED
+  CANCELLED
+}
+
+model ExamResult {
+  id        String   @id @default(cuid())
+  examId    String
+  exam      Exam     @relation(fields: [examId], references: [id], onDelete: Cascade)
+  studentId String
+  student   Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  subjectId String
+  subject   Subject  @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  score     Float
+  grade     String?
+  remarks   String?
+  enteredBy String?
+  teacher   Teacher? @relation(fields: [enteredBy], references: [id])
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([examId, studentId, subjectId])
+  @@index([studentId])
+  @@index([examId])
+}
+
+// ── Fees & Payments ──
+model FeeStructure {
+  id          String   @id @default(cuid())
+  schoolId    String
+  school      School   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  studentId   String?
+  student     Student? @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  classId     String?
+  term        String
+  year        Int
+  totalAmount Float
+  breakdown   Json?    // [{item: "Tuition", amount: 15000}, ...]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  payments    Payment[]
+
+  @@index([schoolId])
+  @@index([studentId])
+}
+
+model Payment {
+  id              String   @id @default(cuid())
+  schoolId        String
+  school          School   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  studentId       String
+  student         Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  feeStructureId  String?
+  feeStructure    FeeStructure? @relation(fields: [feeStructureId], references: [id])
+  amount          Float
+  method          PaymentMethod @default(MPESA)
+  reference       String?  // M-Pesa receipt number
+  phone           String?
+  status          PaymentStatus @default(PENDING)
+  description     String?
+  paidAt          DateTime?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([schoolId])
+  @@index([studentId])
+  @@index([status])
+}
+
+enum PaymentMethod {
+  MPESA
+  BANK
+  CASH
+  CHEQUE
+}
+
+enum PaymentStatus {
+  PENDING
+  COMPLETED
+  FAILED
+  REFUNDED
+}
+
+// ── Communication ──
+model Notice {
+  id        String   @id @default(cuid())
+  schoolId  String
+  school    School   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  title     String
+  body      String
+  audience  Audience @default(ALL)
+  priority  Priority @default(NORMAL)
+  sentVia   String[] // ["SMS", "EMAIL", "WHATSAPP", "PORTAL"]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([schoolId])
+}
+
+enum Audience {
+  ALL
+  PARENTS
+  TEACHERS
+  STUDENTS
+  SPECIFIC_CLASS
+}
+
+enum Priority {
+  LOW
+  NORMAL
+  HIGH
+  URGENT
+}
+
+model Event {
+  id          String   @id @default(cuid())
+  schoolId    String
+  school      School   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  title       String
+  description String?
+  startDate   DateTime
+  endDate     DateTime?
+  location    String?
+  type        EventType @default(SCHOOL)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([schoolId])
+}
+
+enum EventType {
+  SCHOOL
+  SPORTS
+  ACADEMIC
+  MEETING
+  HOLIDAY
+  EXAM
+}
